@@ -753,19 +753,51 @@
                 console.warn('Fallback: ' + fallbackMessage);
             }
 
-            var voltage1 = [], voltage2 = [], voltage3 = [],
-                current1 = [], current2 = [], current3 = [],
-                P = [], dataLength = data.length;
+            var GAP_THRESHOLD_MS = 5 * 60 * 1000; // Разрыв графика при отсутствии данных более 5 минут
 
-            for (var i = 0; i < dataLength; i++) {
-                voltage1.push([data[i][0] * 1000, data[i][1]]);
-                voltage2.push([data[i][0] * 1000, data[i][2]]);
-                voltage3.push([data[i][0] * 1000, data[i][3]]);
-                current1.push([data[i][0] * 1000, data[i][4]]);
-                current2.push([data[i][0] * 1000, data[i][5]]);
-                current3.push([data[i][0] * 1000, data[i][6]]);
-                P.push([data[i][0] * 1000, data[i][7]]);
+            function buildSeriesData(rawData) {
+                var v1 = [], v2 = [], v3 = [],
+                    c1 = [], c2 = [], c3 = [],
+                    p = [];
+
+                for (var i = 0; i < rawData.length; i++) {
+                    var t = rawData[i][0] * 1000;
+                    if (i > 0) {
+                        var prevT = rawData[i - 1][0] * 1000;
+                        if (t - prevT > GAP_THRESHOLD_MS) {
+                            var midT = Math.floor((prevT + t) / 2);
+                            v1.push([midT, null]);
+                            v2.push([midT, null]);
+                            v3.push([midT, null]);
+                            c1.push([midT, null]);
+                            c2.push([midT, null]);
+                            c3.push([midT, null]);
+                            p.push([midT, null]);
+                        }
+                    }
+                    v1.push([t, rawData[i][1]]);
+                    v2.push([t, rawData[i][2]]);
+                    v3.push([t, rawData[i][3]]);
+                    c1.push([t, rawData[i][4]]);
+                    c2.push([t, rawData[i][5]]);
+                    c3.push([t, rawData[i][6]]);
+                    p.push([t, rawData[i][7]]);
+                }
+                return {
+                    voltage1: v1, voltage2: v2, voltage3: v3,
+                    current1: c1, current2: c2, current3: c3,
+                    power: p
+                };
             }
+
+            var initialSeries = buildSeriesData(data);
+            var voltage1 = initialSeries.voltage1,
+                voltage2 = initialSeries.voltage2,
+                voltage3 = initialSeries.voltage3,
+                current1 = initialSeries.current1,
+                current2 = initialSeries.current2,
+                current3 = initialSeries.current3,
+                P = initialSeries.power;
 
             function updateLatestData(data) {
                 var latestIndex = data.length - 1;
@@ -825,13 +857,14 @@
                     var currentSpan = extremes.max - extremes.min;
 
                     // Обновляем графики без промежуточной перерисовки
-                    chart.series[0].setData(newData.map(item => [item[0] * 1000, item[1]]), false);
-                    chart.series[1].setData(newData.map(item => [item[0] * 1000, item[2]]), false);
-                    chart.series[2].setData(newData.map(item => [item[0] * 1000, item[3]]), false);
-                    chart.series[3].setData(newData.map(item => [item[0] * 1000, item[4]]), false);
-                    chart.series[4].setData(newData.map(item => [item[0] * 1000, item[5]]), false);
-                    chart.series[5].setData(newData.map(item => [item[0] * 1000, item[6]]), false);
-                    chart.series[6].setData(newData.map(item => [item[0] * 1000, item[7]]), false);
+                    var updatedSeries = buildSeriesData(newData);
+                    chart.series[0].setData(updatedSeries.voltage1, false);
+                    chart.series[1].setData(updatedSeries.voltage2, false);
+                    chart.series[2].setData(updatedSeries.voltage3, false);
+                    chart.series[3].setData(updatedSeries.current1, false);
+                    chart.series[4].setData(updatedSeries.current2, false);
+                    chart.series[5].setData(updatedSeries.current3, false);
+                    chart.series[6].setData(updatedSeries.power, false);
 
                     // Если пользователь смотрел актуальный край графика, сдвигаем окно к последним данным
                     if (wasAtLatest && currentSpan > 0) {
@@ -932,28 +965,15 @@
                 console.log('Загружено ' + newData.length + ' точек данных.');
                 chart.allRawData = newData; // Сохраняем все данные
 
-                var voltage1 = [], voltage2 = [], voltage3 = [],
-                    current1 = [], current2 = [], current3 = [],
-                    power = [];
+                var loadedSeries = buildSeriesData(newData);
 
-                newData.forEach(function (point) {
-                    var t = point[0] * 1000;
-                    voltage1.push([t, point[1]]);
-                    voltage2.push([t, point[2]]);
-                    voltage3.push([t, point[3]]);
-                    current1.push([t, point[4]]);
-                    current2.push([t, point[5]]);
-                    current3.push([t, point[6]]);
-                    power.push([t, point[7]]);
-                });
-
-                chart.series[0].setData(voltage1, false);
-                chart.series[1].setData(voltage2, false);
-                chart.series[2].setData(voltage3, false);
-                chart.series[3].setData(current1, false);
-                chart.series[4].setData(current2, false);
-                chart.series[5].setData(current3, false);
-                chart.series[6].setData(power, false); // Отключаем перерисовку для всех серий
+                chart.series[0].setData(loadedSeries.voltage1, false);
+                chart.series[1].setData(loadedSeries.voltage2, false);
+                chart.series[2].setData(loadedSeries.voltage3, false);
+                chart.series[3].setData(loadedSeries.current1, false);
+                chart.series[4].setData(loadedSeries.current2, false);
+                chart.series[5].setData(loadedSeries.current3, false);
+                chart.series[6].setData(loadedSeries.power, false); // Отключаем перерисовку для всех серий
 
                 // Устанавливаем правильный масштаб и принудительно перерисовываем диаграмму
                 // Для кнопки 'Все' startMillis и endMillis будут undefined, и setExtremes сбросит масштаб
@@ -985,8 +1005,15 @@
                     }
                 },
                 
-                            xAxis: {
-                events: {
+                navigator: {
+                    xAxis: {
+                        ordinal: false
+                    }
+                },
+
+                xAxis: {
+                    ordinal: false,
+                    events: {
                     setExtremes: function (e) {
                         // При ручном выборе диапазона сбрасываем флаг начальной загрузки
                         if (e.trigger === 'rangeSelectorButton' || e.trigger === 'rangeSelectorInput') {
@@ -1220,6 +1247,9 @@
                 plotOptions: {
                     series: {
                         boostThreshold: 1,
+                        connectNulls: false,
+                        gapSize: GAP_THRESHOLD_MS,
+                        gapUnit: 'value',
                         events: {
                             legendItemClick: function() {
                                 this.visible ? this.hide() : this.show();
